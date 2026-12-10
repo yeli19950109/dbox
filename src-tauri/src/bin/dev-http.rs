@@ -2,12 +2,16 @@ use std::sync::Arc;
 
 use dbox_lib::api::{serve_dev_http, ApiEventEmitter, ApiService, DevHttpEventBus};
 use dbox_lib::persistence::AppPaths;
+use dbox_lib::providers::splash_m1::{run_update_helper, UPDATE_ARGUMENT};
 
 const APP_IDENTIFIER: &str = "com.yel.dbox";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == UPDATE_ARGUMENT) {
+        return run_update_helper(&args[1..]).await.map_err(Into::into);
+    }
     if !args.is_empty() {
         if args.len() != 2 || args[0] != "--fixture-root" {
             return Err("usage: dev-http [--fixture-root ABSOLUTE_PATH]".into());

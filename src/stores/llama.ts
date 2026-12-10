@@ -2,7 +2,7 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { useLocalStorage } from "@vueuse/core";
 import { errorMessage, getTransport, unwrapCommand } from "../api/transport";
-import type { LlamaInventory, LlamaReleasePage } from "../bindings";
+import type { LlamaBenchmarkRequest, LlamaBenchmarkResult, LlamaInventory, LlamaReleasePage } from "../bindings";
 
 export const useLlamaStore = defineStore("llama", () => {
   const inventory = ref<LlamaInventory | null>(null);
@@ -12,7 +12,10 @@ export const useLlamaStore = defineStore("llama", () => {
   const error = ref("");
   const status = ref("");
   const pending = ref<{ action: "install" | "remove"; tag: string } | null>(null);
-  const busy = computed(() => reading.value || !!pending.value);
+  const benchmarking = ref(false);
+  const benchmarkError = ref("");
+  const benchmarkResult = ref<{ request: LlamaBenchmarkRequest; rates: LlamaBenchmarkResult } | null>(null);
+  const busy = computed(() => reading.value || !!pending.value || benchmarking.value);
   const remote = ref<LlamaReleasePage | null>(null);
   const page = ref(1);
   const fetching = ref(false);
@@ -71,8 +74,24 @@ export const useLlamaStore = defineStore("llama", () => {
     }
   }
 
+  async function runBenchmark(request: LlamaBenchmarkRequest) {
+    if (busy.value) return;
+    benchmarking.value = true;
+    benchmarkError.value = "";
+    benchmarkResult.value = null;
+    try {
+      const rates = await unwrapCommand(getTransport().commands.llamaBenchmark(request));
+      benchmarkResult.value = { request, rates };
+    } catch (reason) {
+      benchmarkError.value = errorMessage(reason, "性能测试失败。");
+    } finally {
+      benchmarking.value = false;
+    }
+  }
+
   return {
     inventory, selectedTag, selected, reading, pending, busy, status, error,
     remote, page, fetching, remoteError, browse, refresh, changeVersion,
+    benchmarking, benchmarkError, benchmarkResult, runBenchmark,
   };
 });

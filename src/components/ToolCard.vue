@@ -85,7 +85,7 @@ const miseInstallations = computed(() =>
   props.record.installations.filter((installation) => installation.providerId === "mise"),
 );
 const packageVersion = computed(() => {
-  if (!props.record.providerIds.some((id) => ["pi-extensions", "github-releases"].includes(id))) return null;
+  if (!props.record.providerIds.some((id) => ["pi-extensions", "github-releases", "splash-m1"].includes(id))) return null;
   const component = props.record.tool.components.find((item) => item.id === "core");
   const installed = component?.installedVersion ?? "版本未知";
   return component?.status.status === "update_available" && component.latestVersion

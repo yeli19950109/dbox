@@ -33,18 +33,14 @@ onMounted(store.refresh);
 </script>
 
 <template>
-  <div class="view extension-view llama-view">
+  <section class="llama-view" aria-label="llama.cpp">
     <header class="extension-heading">
-      <div>
-        <h1>llama.cpp</h1>
-        <p class="muted">版本目录 <code>{{ store.inventory?.root || "~/.llama-app" }}</code></p>
-      </div>
+      <p class="muted">版本目录 <code>{{ store.inventory?.root || "~/.llama-app" }}</code></p>
       <button class="button secondary" :disabled="store.busy" @click="store.refresh">
         {{ store.reading ? "读取中…" : "刷新本地版本" }}
       </button>
     </header>
-    <div class="extension-content">
-      <div class="llama-layout">
+    <div class="llama-layout">
         <section class="extension-panel versions-panel" aria-labelledby="llama-versions-title">
           <h2 id="llama-versions-title">版本管理</h2>
           <nav class="extension-tabs" aria-label="版本来源">
@@ -129,16 +125,15 @@ onMounted(store.refresh);
           </template>
         </section>
         <LlamaLaunchProfiles :version="store.selected" />
-      </div>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
+.llama-view { display: flex; flex-direction: column; gap: 18px; }
 .llama-layout {
   display: grid;
   grid-template-columns: minmax(285px, 0.8fr) minmax(0, 1.2fr);
-  align-items: start;
   gap: 18px;
 }
 .versions-panel { min-width: 0; }
@@ -160,6 +155,6 @@ onMounted(store.refresh);
 .pagination { font-size: 12px; color: var(--muted); }
 .text-button:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 860px) {
-  .llama-layout { grid-template-columns: 1fr; }
+  .llama-layout { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

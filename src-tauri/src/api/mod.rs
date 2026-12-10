@@ -62,6 +62,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             llama_releases,
             llama_install,
             llama_remove,
+            llama_benchmark,
             llama_choose_model,
             llama_read_api_key,
             llama_save_api_key

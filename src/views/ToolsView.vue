@@ -208,8 +208,11 @@
           <code>{{ installation.packageName }}</code>
           <p v-if="installation.providerId === 'mise'">{{ miseInstallationLabel(installation) }}</p>
           <p>{{ installation.installPath ?? "Provider 未返回安装路径" }}</p>
-          <RouterLink v-if="installation.id.startsWith('github-releases:llama-cpp:')" class="button secondary" to="/llama">
+          <RouterLink v-if="installation.id.startsWith('github-releases:llama-cpp:')" class="button secondary" to="/engines">
             管理 llama.cpp 多版本
+          </RouterLink>
+          <RouterLink v-if="installation.providerId === 'splash-m1'" class="button secondary" to="/engines?tab=splash-m1">
+            管理 splash-m1
           </RouterLink>
           <ul>
             <li v-for="executable in installation.executables" :key="executable.path">

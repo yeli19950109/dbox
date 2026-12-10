@@ -3,7 +3,10 @@ use specta::Type;
 use tauri::State;
 
 use super::{ApiErrorCode, ApiErrorDto, ApiState};
-use crate::llama::{self, LlamaInstalledVersion, LlamaInventory, LlamaReleasePage};
+use crate::llama::{
+    self, LlamaBenchmarkRequest, LlamaBenchmarkResult, LlamaInstalledVersion, LlamaInventory,
+    LlamaReleasePage,
+};
 
 #[derive(Deserialize, Serialize, Type)]
 pub struct LlamaReleaseRequest {
@@ -51,6 +54,17 @@ pub async fn llama_remove(
     request: LlamaVersionRequest,
 ) -> Result<(), ApiErrorDto> {
     llama::remove(&state.service().llama_root, &request.tag)
+        .await
+        .map_err(llama_error)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn llama_benchmark(
+    state: State<'_, ApiState>,
+    request: LlamaBenchmarkRequest,
+) -> Result<LlamaBenchmarkResult, ApiErrorDto> {
+    llama::benchmark(&state.service().llama_root, request)
         .await
         .map_err(llama_error)
 }

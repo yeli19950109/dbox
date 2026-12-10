@@ -12,7 +12,7 @@ export type ToolRecord = {
 };
 
 export function providerLabel(providerId: string): string {
-  return ({ "npm-global": "npm", homebrew: "brew", "pi-extensions": "Pi Extensions", "github-releases": "GitHub Releases" } as Record<string, string>)[providerId] ?? providerId;
+  return ({ "npm-global": "npm", homebrew: "brew", "pi-extensions": "Pi Extensions", "github-releases": "GitHub Releases", "splash-m1": "Splash M1" } as Record<string, string>)[providerId] ?? providerId;
 }
 
 export function miseInstallationLabel(installation: InstallationDto): string {

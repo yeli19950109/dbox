@@ -13,7 +13,7 @@
           <span aria-hidden="true">⌁</span>
           工具
         </RouterLink>
-        <RouterLink to="/llama"><span aria-hidden="true">◇</span>llama.cpp</RouterLink>
+        <RouterLink to="/engines"><span aria-hidden="true">◇</span>引擎管理</RouterLink>
         <RouterLink to="/runs">
           <span aria-hidden="true">↗</span>
           运行记录

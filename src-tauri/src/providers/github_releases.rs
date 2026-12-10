@@ -110,38 +110,65 @@ struct AppSnapshot {
 #[derive(Clone)]
 pub struct GitHubReleasesProvider {
     config_dir: PathBuf,
-    client: Client,
-    api_base: Url,
+    releases: GitHubReleaseClient,
     request_timeout: Duration,
     scanned: Arc<Mutex<BTreeMap<InstallationId, AppSnapshot>>>,
 }
 
 #[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
+pub(super) struct Release {
+    pub tag_name: String,
+    pub draft: bool,
+    pub prerelease: bool,
+    #[serde(default)]
+    pub assets: Vec<ReleaseAsset>,
 }
 
-impl GitHubReleasesProvider {
-    /// `config_dir` is the directory containing the provider's TOML app definitions.
-    pub fn new(config_dir: PathBuf) -> Self {
-        Self::create(
-            config_dir,
+#[derive(Deserialize)]
+pub(super) struct ReleaseAsset {
+    pub name: String,
+    pub size: u64,
+    pub digest: Option<String>,
+}
+
+#[derive(Clone)]
+pub(super) struct GitHubReleaseClient {
+    client: Client,
+    api_base: Url,
+    request_timeout: Duration,
+}
+
+impl GitHubReleaseClient {
+    pub(super) fn new() -> Self {
+        Self::with_endpoint(
             Url::parse("https://api.github.com/").expect("static GitHub URL is valid"),
             Duration::from_secs(15),
         )
     }
 
-    fn create(config_dir: PathBuf, api_base: Url, request_timeout: Duration) -> Self {
+    fn with_endpoint(api_base: Url, request_timeout: Duration) -> Self {
         Self {
-            config_dir,
             client: Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .expect("read-only GitHub HTTP client can be constructed"),
             api_base,
             request_timeout,
+        }
+    }
+}
+
+impl GitHubReleasesProvider {
+    /// `config_dir` is the directory containing the provider's TOML app definitions.
+    pub fn new(config_dir: PathBuf) -> Self {
+        Self::create(config_dir, GitHubReleaseClient::new())
+    }
+
+    fn create(config_dir: PathBuf, releases: GitHubReleaseClient) -> Self {
+        Self {
+            config_dir,
+            request_timeout: releases.request_timeout,
+            releases,
             scanned: Arc::new(Mutex::new(BTreeMap::new())),
         }
     }
@@ -169,7 +196,10 @@ impl GitHubReleasesProvider {
                 "Fixture endpoint must be a loopback HTTP origin",
             ));
         }
-        Ok(Self::create(config_dir, url, request_timeout))
+        Ok(Self::create(
+            config_dir,
+            GitHubReleaseClient::with_endpoint(url, request_timeout),
+        ))
     }
 
     async fn configs(&self, operation: ProviderOperation) -> Result<Vec<AppConfig>, ProviderError> {
@@ -440,9 +470,41 @@ impl GitHubReleasesProvider {
     }
 
     async fn latest(&self, config: &AppConfig) -> Result<VersionValue, StatusReason> {
+        let release = self.releases.latest(&config.repository).await?;
+        if release.draft || (release.prerelease && !config.allow_prerelease) {
+            return Err(StatusReason::new(
+                "github_release_unstable",
+                "GitHub latest release is a draft or prerelease; no stable version was accepted",
+                false,
+            ));
+        }
+        let version = release
+            .tag_name
+            .strip_prefix('v')
+            .unwrap_or(&release.tag_name);
+        let parsed = config.version_format.parse(version).ok_or_else(|| {
+            StatusReason::new(
+                "github_version_invalid",
+                "GitHub release tag does not match version_format",
+                false,
+            )
+        })?;
+        if !parsed.pre.is_empty() && !config.allow_prerelease {
+            return Err(StatusReason::new(
+                "github_release_unstable",
+                "GitHub release tag is a prerelease; no stable version was accepted",
+                false,
+            ));
+        }
+        Ok(VersionValue::new(version))
+    }
+}
+
+impl GitHubReleaseClient {
+    pub(super) async fn latest(&self, repository: &str) -> Result<Release, StatusReason> {
         let endpoint = self
             .api_base
-            .join(&format!("repos/{}/releases/latest", config.repository))
+            .join(&format!("repos/{repository}/releases/latest"))
             .expect("validated repository produces a valid GitHub URL");
         let response = self
             .client
@@ -527,39 +589,13 @@ impl GitHubReleasesProvider {
             }
             bytes.extend_from_slice(&chunk);
         }
-        let release: Release = serde_json::from_slice(&bytes).map_err(|_| {
+        serde_json::from_slice(&bytes).map_err(|_| {
             StatusReason::new(
                 "github_metadata_invalid",
                 "GitHub returned invalid release metadata",
                 false,
             )
-        })?;
-        if release.draft || (release.prerelease && !config.allow_prerelease) {
-            return Err(StatusReason::new(
-                "github_release_unstable",
-                "GitHub latest release is a draft or prerelease; no stable version was accepted",
-                false,
-            ));
-        }
-        let version = release
-            .tag_name
-            .strip_prefix('v')
-            .unwrap_or(&release.tag_name);
-        let parsed = config.version_format.parse(version).ok_or_else(|| {
-            StatusReason::new(
-                "github_version_invalid",
-                "GitHub release tag does not match version_format",
-                false,
-            )
-        })?;
-        if !parsed.pre.is_empty() && !config.allow_prerelease {
-            return Err(StatusReason::new(
-                "github_release_unstable",
-                "GitHub release tag is a prerelease; no stable version was accepted",
-                false,
-            ));
-        }
-        Ok(VersionValue::new(version))
+        })
     }
 }
 
@@ -713,7 +749,7 @@ impl ToolProvider for GitHubReleasesProvider {
     }
 }
 
-async fn read_limited(path: &Path, max_bytes: u64) -> Result<Vec<u8>, std::io::Error> {
+pub(super) async fn read_limited(path: &Path, max_bytes: u64) -> Result<Vec<u8>, std::io::Error> {
     let file = tokio::fs::File::open(path).await?;
     if !file.metadata().await?.is_file() {
         return Err(std::io::Error::other("expected a regular file"));

@@ -6,6 +6,7 @@ import type {
   ExtensionPlan,
   ExtensionResult,
   ExtensionStarted,
+  LlamaBenchmarkResult,
   LlamaInstalledVersion,
   LlamaInventory,
   LlamaReleasePage,
@@ -283,6 +284,8 @@ const httpCommands = {
     command<LlamaInstalledVersion>("llama_install", request),
   llamaRemove: (request: Parameters<typeof generatedCommands.llamaRemove>[0]) =>
     command<null>("llama_remove", request),
+  llamaBenchmark: (request: Parameters<typeof generatedCommands.llamaBenchmark>[0]) =>
+    command<LlamaBenchmarkResult>("llama_benchmark", request),
   llamaChooseModel: () => command<string | null>("llama_choose_model"),
   llamaReadApiKey: async (profileId: string | null) => {
     const { readBrowserLlamaApiKey } = await import("./browserLlamaApiKey");

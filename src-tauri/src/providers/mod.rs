@@ -18,6 +18,7 @@ pub mod homebrew;
 pub mod mise;
 pub mod npm_global;
 pub mod pi_extensions;
+pub mod splash_m1;
 
 pub use github_releases::{GitHubReleasesProvider, GITHUB_RELEASES_PROVIDER_ID};
 pub use homebrew::{
@@ -32,6 +33,7 @@ pub use npm_global::{
 pub use pi_extensions::{
     PiExtensionsProvider, PiExtensionsProviderOptions, PI_EXTENSIONS_PROVIDER_ID,
 };
+pub use splash_m1::{SplashM1Provider, SPLASH_M1_PROVIDER_ID};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

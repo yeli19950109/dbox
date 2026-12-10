@@ -41,6 +41,7 @@ export const commands = {
 	llamaReleases: (request: LlamaReleaseRequest) => typedError<LlamaReleasePage, ApiErrorDto>(__TAURI_INVOKE("llama_releases", { request })),
 	llamaInstall: (request: LlamaVersionRequest) => typedError<LlamaInstalledVersion, ApiErrorDto>(__TAURI_INVOKE("llama_install", { request })),
 	llamaRemove: (request: LlamaVersionRequest) => typedError<null, ApiErrorDto>(__TAURI_INVOKE("llama_remove", { request })),
+	llamaBenchmark: (request: LlamaBenchmarkRequest) => typedError<LlamaBenchmarkResult, ApiErrorDto>(__TAURI_INVOKE("llama_benchmark", { request })),
 	llamaChooseModel: () => typedError<string | null, ApiErrorDto>(__TAURI_INVOKE("llama_choose_model")),
 	llamaReadApiKey: (profileId: string | null) => typedError<string | null, ApiErrorDto>(__TAURI_INVOKE("llama_read_api_key", { profileId })),
 	llamaSaveApiKey: (value: string, profileId: string | null) => typedError<null, ApiErrorDto>(__TAURI_INVOKE("llama_save_api_key", { value, profileId })),
@@ -314,10 +315,30 @@ export type InstallationDto = {
 	hidden: boolean,
 };
 
+export type LlamaBenchmarkRate = {
+	tokensPerSecond: number,
+	stddev: number,
+};
+
+export type LlamaBenchmarkRequest = {
+	tag: string,
+	modelPath: string,
+	promptTokens: number,
+	generationTokens: number,
+	microBatch: number,
+	flashAttention: boolean | null,
+};
+
+export type LlamaBenchmarkResult = {
+	prefill: LlamaBenchmarkRate,
+	decode: LlamaBenchmarkRate,
+};
+
 export type LlamaInstalledVersion = {
 	tag: string,
 	directory: string,
 	serverPath: string,
+	benchAvailable: boolean,
 };
 
 export type LlamaInventory = {

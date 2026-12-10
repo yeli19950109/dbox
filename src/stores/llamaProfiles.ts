@@ -5,6 +5,8 @@ import { clearLlamaProfileApiKey } from "./llamaApiKey";
 
 const defaults = {
   model: "", host: "127.0.0.1", port: "8080", context: "", threads: "", gpuLayers: "",
+  cacheTypeK: "", cacheTypeV: "", speculativeMode: "", mtpModel: "", mtpDraftTokens: "",
+  dflashModel: "", dflashDraftTokens: "", visionProjector: "",
 };
 
 export interface LlamaLaunchProfile {
@@ -37,7 +39,13 @@ function initialProfiles(): ProfileList {
 }
 
 export const useLlamaProfiles = defineStore("llamaProfiles", () => {
-  const state = useLocalStorage<ProfileList>(storageKey, initialProfiles(), { flush: "sync" });
+  const state = useLocalStorage<ProfileList>(storageKey, initialProfiles(), {
+    flush: "sync",
+    mergeDefaults: stored => ({
+      ...stored,
+      profiles: stored.profiles.map(profile => ({ ...profile, config: { ...defaults, ...profile.config } })),
+    }),
+  });
   const profiles = computed(() => state.value.profiles);
   const activeProfile = computed(() => profiles.value.find(p => p.id === state.value.activeId) ?? profiles.value[0]!);
   const deletingId = ref<string | null>(null);

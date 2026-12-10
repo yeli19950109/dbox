@@ -93,6 +93,7 @@ export function createMockTransport(
     llamaReleases: vi.fn(() => ok({ releases: [], hasMore: false })),
     llamaInstall: vi.fn(),
     llamaRemove: vi.fn(() => ok(null)),
+    llamaBenchmark: vi.fn(),
     llamaChooseModel: vi.fn(() => ok(null)),
     llamaReadApiKey: vi.fn((profileId: string | null) => ok(llamaApiKeys.get(profileId?.toLowerCase() ?? "default") ?? null)),
     llamaSaveApiKey: vi.fn((value: string, profileId: string | null) => {

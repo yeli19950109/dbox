@@ -1,16 +1,19 @@
 import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { setTransportForTests, type ApiTransport } from "../api/transport";
 import { apiError, createMockTransport, ok } from "../test/mockTransport";
+import { installation, snapshotWithTools, tool, updatePlan } from "../test/fixtures";
+import EngineView from "./EngineView.vue";
 import LlamaView from "./LlamaView.vue";
 
 const root = "/Users/test/.llama-app";
-function installed(tag: string) {
+function installed(tag: string, benchAvailable = true) {
   const directory = `${root}/llama-${tag}`;
-  return { tag, directory, serverPath: `${directory}/llama-server` };
+  return { tag, directory, serverPath: `${directory}/llama-server`, benchAvailable };
 }
-const old = installed("b12644");
+const old = installed("b12644", false);
 const current = installed("b12645");
 const other = installed("b12646");
 const profilesStorage = "dbox.llama.profiles";
@@ -58,9 +61,14 @@ async function render(overrides: Partial<ApiTransport["commands"]> = {}, legacyA
     vi.mocked(mock.transport.commands.llamaSaveApiKey).mockClear();
   }
   setTransportForTests(mock.transport);
-  const wrapper = mount(LlamaView);
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { name: "engines", path: "/engines", component: EngineView },
+    { name: "confirm", path: "/runs/confirm", component: { template: "<div />" } },
+  ] });
+  await router.push({ name: "engines" });
+  const wrapper = mount(EngineView, { global: { plugins: [router] } });
   await flushPromises();
-  return { wrapper, commands: mock.transport.commands };
+  return { wrapper, commands: mock.transport.commands, router };
 }
 
 beforeEach(() => {
@@ -69,6 +77,84 @@ beforeEach(() => {
 });
 
 describe("llama.cpp", () => {
+  it("checks Splash M1 and opens its update confirmation from the engine tab", async () => {
+    const providerId = "splash-m1";
+    const splash = tool(0, providerId);
+    splash.components[0]!.installedVersion = "1.7.8-m1";
+    splash.components[0]!.latestVersion = "1.8.0-m1";
+    const snapshot = snapshotWithTools(0);
+    snapshot.tools = [splash];
+    snapshot.installations = [installation(0, providerId)];
+    snapshot.providers.push({
+      providerId, enabled: true, status: null, errors: [], refreshedAt: "2026-12-10T04:00:00Z",
+    });
+    const { wrapper, commands, router } = await render({
+      snapshot: vi.fn(() => ok({ ...snapshot, tools: [], installations: [] })),
+      refresh: vi.fn(() => ok(snapshot)),
+      preview: vi.fn(() => ok([updatePlan()])),
+    });
+    await button(wrapper, "splash-m1").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.tab).toBe("splash-m1");
+    expect(commands.refresh).toHaveBeenCalledWith({ scope: { scope: "provider", providerId }, force: true });
+    expect(wrapper.get('[aria-labelledby="splash-m1-title"]').text()).toContain("1.7.8-m1");
+    expect(wrapper.get('[aria-labelledby="splash-m1-title"]').text()).toContain("1.8.0-m1");
+    expect(wrapper.get(".llama-view").isVisible()).toBe(false);
+    await button(wrapper, "预览更新").trigger("click");
+    await flushPromises();
+    expect(commands.preview).toHaveBeenCalledWith({ selections: [{
+      toolId: splash.id, componentId: "core", strategyId: "provider-default", targetVersion: "1.8.0-m1",
+    }] });
+    expect(router.currentRoute.value.name).toBe("confirm");
+    wrapper.unmount();
+  });
+
+  it("benchmarks the selected build and active GGUF model and reports separate rates", async () => {
+    const bench = deferred<Awaited<ReturnType<ApiTransport["commands"]["llamaBenchmark"]>>>();
+    const modelPath = "/Models/Qwen4 (Q4_K_M).gguf";
+    const { wrapper, commands, router } = await render({
+      llamaChooseModel: vi.fn(() => ok(modelPath)),
+      llamaBenchmark: vi.fn(() => bench.promise),
+    });
+    expect(button(wrapper, "开始测试").isVisible()).toBe(false);
+    await button(wrapper, "选择模型").trigger("click");
+    await flushPromises();
+    await wrapper.get('input[aria-label="选择 b12644"]').setValue(true);
+    expect(wrapper.text()).toContain("b12644 缺少可执行的 llama-bench");
+    expect(button(wrapper, "开始测试").attributes("disabled")).toBeDefined();
+    await wrapper.get('input[aria-label="选择 b12645"]').setValue(true);
+    await button(wrapper, "性能测试").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.tab).toBe("benchmark");
+    expect(button(wrapper, "性能测试").attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get(".benchmark-panel").attributes("style")).not.toBe("display: none;");
+    expect(fieldValue(wrapper, "#llama-bench-prompt")).toBe("512");
+    expect(fieldValue(wrapper, "#llama-bench-generation")).toBe("128");
+    await wrapper.get("#llama-bench-prompt").setValue("2048");
+    await wrapper.get("#llama-bench-micro-batch").setValue("1024");
+    await wrapper.get("#llama-bench-flash").setValue("false");
+    await wrapper.get('section[aria-labelledby="llama-benchmark-title"] form').trigger("submit");
+    expect(commands.llamaBenchmark).toHaveBeenCalledWith({
+      tag: current.tag, modelPath, promptTokens: 2048, generationTokens: 128, microBatch: 1024,
+      flashAttention: false,
+    });
+    expect(wrapper.text()).toContain("正在运行 llama-bench");
+    expect(button(wrapper, "开始测试").attributes("disabled")).toBeDefined();
+
+    bench.resolve({ status: "ok", data: {
+      prefill: { tokensPerSecond: 1049.15, stddev: 6.1 },
+      decode: { tokensPerSecond: 58.5, stddev: 0.04 },
+    } });
+    await flushPromises();
+    const result = wrapper.get(".benchmark-result");
+    expect(result.text()).toContain("pp2048");
+    expect(result.text()).toContain("1049.15 ± 6.10 token/s");
+    expect(result.text()).toContain("tg128");
+    expect(result.text()).toContain("58.50 ± 0.04 token/s");
+    expect(button(wrapper, "开始测试").attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it("uses the selected executable and native picker, masks API keys and copies quoted arguments", async () => {
     const model = "/Models/Wei's $(name).gguf";
     const chooseModel = vi.fn().mockImplementationOnce(() => ok(model)).mockImplementationOnce(() => ok(null));
@@ -97,6 +183,62 @@ describe("llama.cpp", () => {
     expect(wrapper.find("pre").exists()).toBe(false);
     expect(button(wrapper, "复制命令").attributes("disabled")).toBeDefined();
     wrapper.unmount();
+  });
+
+  it("persists advanced launch settings and uses the draft settings for the selected mode", async () => {
+    window.localStorage.setItem(profilesStorage, JSON.stringify({
+      activeId: "default", profiles: [{ id: "default", name: "旧配置", config: {
+        model: "/Models/Qwen4.gguf", host: "127.0.0.1", port: "8080",
+      } }],
+    }));
+    const { wrapper } = await render({
+      llamaChooseModel: vi.fn()
+        .mockImplementationOnce(() => ok("/Models/mtp Qwen4.gguf"))
+        .mockImplementationOnce(() => ok("/Models/vision's projector.gguf"))
+        .mockImplementationOnce(() => ok("/Models/Qwen4 DFlash.gguf")),
+    });
+    expect(fieldValue(wrapper, "#llama-cacheTypeK")).toBe("");
+    expect(fieldValue(wrapper, "#llama-speculative-mode")).toBe("");
+    expect(wrapper.get("pre").text()).toBe(`${current.serverPath} -m /Models/Qwen4.gguf --host 127.0.0.1 --port 8080`);
+
+    await wrapper.get("#llama-cacheTypeK").setValue("q8_0");
+    await wrapper.get("#llama-cacheTypeV").setValue("q4_0");
+    await wrapper.get("#llama-speculative-mode").setValue("draft-mtp");
+    expect(wrapper.get("pre").text()).toContain("--spec-type draft-mtp");
+    expect(wrapper.get("pre").text()).not.toContain("--model-draft");
+    const spec = wrapper.get('section[aria-labelledby="llama-spec-title"]');
+    await spec.get(".model-actions .button").trigger("click");
+    await flushPromises();
+    await wrapper.get("#llama-draft-tokens").setValue("3");
+    const vision = wrapper.get('section[aria-labelledby="llama-vision-title"]');
+    await vision.get(".model-actions .button").trigger("click");
+    await flushPromises();
+    await button(wrapper, "复制命令").trigger("click");
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
+      `${current.serverPath} -m /Models/Qwen4.gguf --host 127.0.0.1 --port 8080 --cache-type-k q8_0 --cache-type-v q4_0 --flash-attn on --spec-type draft-mtp --model-draft '/Models/mtp Qwen4.gguf' --spec-draft-n-max 3 --mmproj '/Models/vision'\\''s projector.gguf'`,
+    );
+
+    await wrapper.get("#llama-speculative-mode").setValue("draft-dflash");
+    expect(button(wrapper, "复制命令").attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).toContain("请选择 DFlash 草稿模型。");
+    await spec.get(".model-actions .button").trigger("click");
+    await flushPromises();
+    await wrapper.get("#llama-draft-tokens").setValue("0");
+    expect(button(wrapper, "复制命令").attributes("disabled")).toBeDefined();
+    await wrapper.get("#llama-draft-tokens").setValue("8");
+    expect(wrapper.get("pre").text()).toContain("--spec-type draft-dflash --model-draft '/Models/Qwen4 DFlash.gguf' --spec-draft-n-max 8");
+    expect(wrapper.get("pre").text()).not.toContain("mtp Qwen4.gguf");
+    wrapper.unmount();
+
+    setActivePinia(createPinia());
+    const reopened = mount(LlamaView);
+    await flushPromises();
+    expect(fieldValue(reopened, "#llama-speculative-mode")).toBe("draft-dflash");
+    expect(fieldValue(reopened, "#llama-cacheTypeV")).toBe("q4_0");
+    await reopened.get("#llama-speculative-mode").setValue("draft-mtp");
+    expect(reopened.get("pre").text()).toContain("--model-draft '/Models/mtp Qwen4.gguf' --spec-draft-n-max 3");
+    expect(reopened.get("pre").text()).toContain("--mmproj");
+    reopened.unmount();
   });
 
   it("installs a browsed release side by side and confirms only the version being removed", async () => {

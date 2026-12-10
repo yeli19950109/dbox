@@ -17,7 +17,10 @@ use super::dto::*;
 use super::events::{ApiEvent, ApiEventEmitter};
 use super::llama_commands::{self, llama_error, LlamaReleaseRequest, LlamaVersionRequest};
 use super::service::ApiService;
-use crate::llama::{self, LlamaInstalledVersion, LlamaInventory, LlamaReleasePage};
+use crate::llama::{
+    self, LlamaBenchmarkRequest, LlamaBenchmarkResult, LlamaInstalledVersion, LlamaInventory,
+    LlamaReleasePage,
+};
 
 pub const DEV_HTTP_PORT: u16 = 1430;
 pub const DEV_HTTP_ADDR: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::LOCALHOST, DEV_HTTP_PORT);
@@ -169,6 +172,10 @@ pub fn dev_http_router(service: Arc<ApiService>, event_bus: DevHttpEventBus) -> 
         .route("/__dbox_http/commands/llama_install", post(llama_install))
         .route("/__dbox_http/commands/llama_remove", post(llama_remove))
         .route(
+            "/__dbox_http/commands/llama_benchmark",
+            post(llama_benchmark),
+        )
+        .route(
             "/__dbox_http/commands/llama_choose_model",
             post(llama_choose_model),
         )
@@ -250,6 +257,18 @@ async fn llama_remove(
 ) -> Json<CommandResponse<()>> {
     Json(
         llama::remove(&state.service.llama_root, &request.tag)
+            .await
+            .map_err(llama_error)
+            .into(),
+    )
+}
+
+async fn llama_benchmark(
+    State(state): State<DevHttpState>,
+    Json(request): Json<LlamaBenchmarkRequest>,
+) -> Json<CommandResponse<LlamaBenchmarkResult>> {
+    Json(
+        llama::benchmark(&state.service.llama_root, request)
             .await
             .map_err(llama_error)
             .into(),
@@ -723,6 +742,58 @@ mod tests {
         serde_json::from_slice(&bytes).unwrap()
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn llama_benchmark_runs_the_installed_binary_and_returns_both_rates() {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+
+        let fixture = Fixture::new();
+        let bin = fixture.service.llama_root.join("llama-b13132/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let model = fixture._temporary.path().join("Qwen4 (Q4_K_M).gguf");
+        fs::write(&model, "model fixture").unwrap();
+        let bench = bin.join("llama-bench");
+        fs::write(&bench, r#"#!/bin/sh
+set -eu
+test "$1" = -m
+test -f "$2"
+shift 2
+test "$*" = '-p 2048 -n 128 -b 2048 -ub 1024 -r 3 -o json -fa 0'
+printf '%s\n' '[{"n_prompt":0,"n_gen":128,"avg_ts":58.5,"stddev_ts":0.04},{"n_prompt":2048,"n_gen":0,"avg_ts":1049.15,"stddev_ts":6.1}]'
+"#).unwrap();
+        let server = bin.join("llama-server");
+        fs::write(&server, "server fixture").unwrap();
+        for binary in [bench, server] {
+            fs::set_permissions(binary, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let inventory = post(
+            &fixture.router,
+            "/__dbox_http/commands/llama_inventory",
+            json!({}),
+        )
+        .await;
+        assert_eq!(
+            response_json(inventory).await["data"]["versions"][0]["benchAvailable"],
+            true
+        );
+        let result = post(
+            &fixture.router,
+            "/__dbox_http/commands/llama_benchmark",
+            json!({ "tag": "b13132", "modelPath": model, "promptTokens": 2048,
+                    "generationTokens": 128, "microBatch": 1024, "flashAttention": false }),
+        )
+        .await;
+        assert_eq!(
+            response_json(result).await,
+            json!({ "status": "ok", "data": {
+            "prefill": { "tokensPerSecond": 1049.15, "stddev": 6.1 },
+            "decode": { "tokensPerSecond": 58.5, "stddev": 0.04 },
+        } })
+        );
+    }
+
     #[test]
     fn listener_is_always_bound_to_ipv4_loopback() {
         assert_eq!(*dev_http_address(DEV_HTTP_PORT).ip(), Ipv4Addr::LOCALHOST);
@@ -753,6 +824,12 @@ mod tests {
             ("llama_releases", json!({ "page": 0 }), "error"),
             ("llama_install", json!({ "tag": "../invalid" }), "error"),
             ("llama_remove", json!({ "tag": "../invalid" }), "error"),
+            (
+                "llama_benchmark",
+                json!({ "tag": "../invalid", "modelPath": "", "promptTokens": 512,
+                        "generationTokens": 128, "microBatch": 512, "flashAttention": true }),
+                "error",
+            ),
             (
                 "refresh",
                 json!({ "scope": { "scope": "all" }, "force": true }),

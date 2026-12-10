@@ -12,6 +12,9 @@ use sha2::{Digest, Sha256};
 use specta::Type;
 use tokio::io::AsyncWriteExt;
 
+mod benchmark;
+pub use benchmark::{benchmark, LlamaBenchmarkRequest, LlamaBenchmarkResult};
+
 const RELEASES: &str = "https://api.github.com/repos/ggml-org/llama.cpp/releases";
 const PAGE_SIZE: u32 = 20;
 const MAX_METADATA: usize = 8 * 1024 * 1024;
@@ -30,6 +33,7 @@ pub struct LlamaInstalledVersion {
     pub tag: String,
     pub directory: String,
     pub server_path: String,
+    pub bench_available: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -169,12 +173,12 @@ fn real_dir(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn server_in(dir: &Path) -> io::Result<Option<PathBuf>> {
+fn executable_in(dir: &Path, name: &str) -> io::Result<Option<PathBuf>> {
     for parent in [dir.to_path_buf(), dir.join("bin")] {
         if !fs::symlink_metadata(&parent).is_ok_and(|meta| meta.is_dir()) {
             continue;
         }
-        let path = parent.join("llama-server");
+        let path = parent.join(name);
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_file() => {
                 #[cfg(unix)]
@@ -193,11 +197,16 @@ fn server_in(dir: &Path) -> io::Result<Option<PathBuf>> {
     Ok(None)
 }
 
+fn server_in(dir: &Path) -> io::Result<Option<PathBuf>> {
+    executable_in(dir, "llama-server")
+}
+
 fn version(tag: &str, dir: &Path, server: &Path) -> LlamaInstalledVersion {
     LlamaInstalledVersion {
         tag: tag.to_owned(),
         directory: dir.display().to_string(),
         server_path: server.display().to_string(),
+        bench_available: executable_in(dir, "llama-bench").is_ok_and(|bench| bench.is_some()),
     }
 }
 

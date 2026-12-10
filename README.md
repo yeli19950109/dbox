@@ -2,7 +2,8 @@
 
 DBox is a local manager for discovering, inspecting, and updating command-line tools.
 
-Built-in providers: npm global, Homebrew, mise, Pi Extensions, and GitHub Releases. Command-line providers are discovered from PATH;
+Built-in providers: npm global, Homebrew, mise, Pi Extensions, GitHub Releases,
+and Splash M1. Command-line providers are discovered from PATH;
 an executable path override can be configured in Settings.
 
 The mise provider lists every installed version and marks globally enabled versions.
@@ -53,9 +54,16 @@ It does not switch to the full release history or nightly builds. Without this
 option, prerelease tags are rejected; draft releases are always rejected.
 These optional fields leave existing DashBeam configurations unchanged.
 
-## llama.cpp
+On Apple Silicon, **引擎管理 → splash-m1** discovers installations
+created by `paperniuk/splash`'s `install-m1.sh`. It reads the active release's
+`release.json` and checks the fork's latest public M1 release. The normal update
+preview and confirmation flow downloads and verifies the arm64 CLI archive, then
+switches the existing launcher's `current` link. Updates require macOS 26.4 or
+later and preserve previous releases and model caches. The source manages the CLI.
 
-Open **llama.cpp → 下载版本** to browse releases or download a specific build
+## 引擎管理
+
+Open **引擎管理 → llama.cpp → 下载版本** to browse releases or download a specific build
 by tag, such as `b12644`. DBox selects the official package for your Mac.
 Each build has its own directory under `~/.llama-app`, for example
 `~/.llama-app/llama-b12644`. DBox recognizes existing `llama-b<number>`
@@ -63,8 +71,8 @@ directories containing `llama-server` and can remove each build individually.
 Llama.app owns the binaries and libraries directly under `~/.llama-app/`.
 
 Under **启动配置**, choose a saved profile or click **新建配置** to name a new one.
-Each profile remembers its GGUF model, host, port, context size, CPU threads and
-GPU layers. Edits save automatically. DBox reopens the last selected profile,
+Each profile remembers its GGUF model and launch parameters. Edits save
+automatically. DBox reopens the last selected profile,
 and every profile can be used with any installed build. On upgrade, your
 previous launch settings and saved API key are available in **默认配置**.
 
@@ -73,6 +81,18 @@ into your terminal. Click **保存密钥** to store or replace the selected prof
 API key in macOS Keychain. The preview masks the key by default, and the copied
 command includes its full value. Renaming a profile keeps its key. Deleting a
 profile removes its saved key along with its parameters.
+
+Under **更多参数**, set the K and V cache types independently. Quantizing the V
+cache enables Flash Attention. Select MTP to use the model's built-in MTP head
+or choose a separate draft GGUF. DFlash requires a compatible draft GGUF. For
+image input, choose the vision projector (`mmproj`) that matches the main model.
+
+Under **引擎管理 → 性能测试**, click **开始测试** to run the selected build's `llama-bench`
+with the active profile's GGUF model. By default DBox runs `pp512` (prefill)
+and `tg128` (decoding from an empty context) three times each with Flash
+Attention enabled and a micro-batch size of 512. You can change the token
+counts, Flash Attention and micro-batch size before running. The results show
+mean throughput and standard deviation in tokens per second.
 
 In browser development mode, the key is stored in the browser origin's
 IndexedDB using Web Crypto. The desktop app uses its own Keychain entry.

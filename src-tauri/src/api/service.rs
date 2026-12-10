@@ -89,8 +89,20 @@ impl ApiService {
         let environment = Arc::new(ResolverApplicationEnvironment::new(
             EnvironmentResolver::from_current_process()?,
         ));
+        #[allow(unused_mut)]
+        let mut registry = ProviderRegistry::new();
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        {
+            let splash = agent_home.join(".local/bin/splash-m1");
+            if splash.is_file() {
+                registry.register(Arc::new(crate::providers::SplashM1Provider::new(
+                    splash,
+                    std::env::current_exe()?,
+                )))?;
+            }
+        }
         let application = Arc::new(ApplicationService::new(
-            Arc::new(ProviderRegistry::new()),
+            Arc::new(registry),
             crate::catalog::Catalog::default(),
             Arc::clone(&store),
             executor,
@@ -157,6 +169,16 @@ impl ApiService {
         )))?;
         registry.register(Arc::new(GitHubReleasesProvider::new(
             store.paths().provider_configs_dir(),
+        )))?;
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        registry.register(Arc::new(crate::providers::SplashM1Provider::new(
+            resolve_provider_program(
+                &provider_resolver,
+                "splash-m1",
+                settings.value.executable_overrides.get("splash-m1"),
+                store.paths().data_dir.join("unavailable/splash-m1"),
+            ),
+            std::env::current_exe()?,
         )))?;
         let catalog = load_catalog_with_built_ins(store.paths().manifests_dir());
         let event_sink = Arc::new(BufferedExecutionEventSink::new(
