@@ -3,7 +3,7 @@ import { useLaunchProfiles, type LaunchProfile } from "./launchProfiles";
 
 const defaults = {
   model: "", localModel: "", draftModel: "", projector: "", host: "127.0.0.1", port: "8000",
-  context: "", memory: "", kv: "", cacheDisk: "", idleRelease: "", reasoning: "",
+  context: "", memory: "", weights: "auto", kv: "", cacheDisk: "", idleRelease: "", reasoning: "",
   offline: false, languageOnly: false,
 };
 

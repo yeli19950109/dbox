@@ -52,7 +52,7 @@ function command(key: string) {
   const values = [
     ["--model-dir", config.localModel], ["--draft-model", config.draftModel],
     ["--mmproj", showProjector.value ? config.projector : ""], ["--api-key", key],
-    ["--max-context", config.context], ["--max-memory", config.memory], ["--kv-format", config.kv],
+    ["--max-context", config.context], ["--max-memory", config.memory], ["--weights", config.weights], ["--kv-format", config.kv],
     ["--max-cache-disk", config.cacheDisk], ["--idle-release", config.idleRelease], ["--reasoning-effort", config.reasoning],
   ] as const;
   for (const [flag, value] of values) if (value) args.push(flag, value);
@@ -115,6 +115,12 @@ async function chooseGguf(field: "localModel" | "projector") {
         <div class="field-grid">
           <label>上下文长度<input id="splash-context" v-model.trim="config.context" type="text" placeholder="例如 32K" /></label>
           <label>Metal 内存上限<input id="splash-memory" v-model.trim="config.memory" type="text" placeholder="例如 28G" /></label>
+          <label for="splash-weights">权重加载
+            <select id="splash-weights" v-model="config.weights">
+              <option value="auto">自动（auto）</option>
+              <option value="original">原始（original）</option>
+            </select>
+          </label>
           <label for="splash-kv">KV 缓存格式
             <select id="splash-kv" v-model="config.kv">
               <option value="">版本默认值</option><option>int8</option><option>bf16</option><option value="nvfp4">nvfp4（Qwen4）</option>
