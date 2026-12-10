@@ -3,7 +3,7 @@ import { useLaunchProfiles, type LaunchProfile } from "./launchProfiles";
 import { clearLlamaProfileApiKey } from "./llamaApiKey";
 
 const defaults = {
-  model: "", host: "127.0.0.1", port: "8080", context: "", threads: "", gpuLayers: "",
+  model: "", alias: "", host: "127.0.0.1", port: "8080", context: "", threads: "", gpuLayers: "",
   cacheTypeK: "", cacheTypeV: "", speculativeMode: "", mtpModel: "", mtpDraftTokens: "",
   dflashModel: "", dflashDraftTokens: "", visionProjector: "",
 };

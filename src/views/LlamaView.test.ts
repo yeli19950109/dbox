@@ -473,13 +473,14 @@ describe("llama.cpp", () => {
     cleared.unmount();
   });
 
-  it("keeps each profile's model, port and secret across renaming, version switches and remounts", async () => {
+  it("keeps each profile's model, alias, port and secret across renaming, version switches and remounts", async () => {
     const { wrapper, commands } = await render({
       llamaChooseModel: vi.fn().mockImplementationOnce(() => ok("/Models/A.gguf"))
         .mockImplementationOnce(() => ok("/Models/B.gguf")),
     });
     await button(wrapper, "选择模型").trigger("click");
     await flushPromises();
+    await wrapper.get("#llama-alias").setValue("  Local Qwen A,qwen4-a  ");
     await wrapper.get('input[inputmode="numeric"]').setValue("9101");
     await wrapper.get("#llama-api-key").setValue("secret-for-A");
     await button(wrapper, "保存密钥").trigger("click");
@@ -489,8 +490,10 @@ describe("llama.cpp", () => {
     expect(secondId).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
     expect(commands.llamaReadApiKey).toHaveBeenLastCalledWith(secondId);
     expect(fieldValue(wrapper, "#llama-api-key")).toBe("");
+    expect(fieldValue(wrapper, "#llama-alias")).toBe("");
     await button(wrapper, "选择模型").trigger("click");
     await flushPromises();
+    await wrapper.get("#llama-alias").setValue("qwen4-b");
     await wrapper.get('input[inputmode="numeric"]').setValue("9102");
     await wrapper.get("#llama-api-key").setValue("secret-for-B");
     await button(wrapper, "保存密钥").trigger("click");
@@ -506,12 +509,12 @@ describe("llama.cpp", () => {
     await selectProfile(wrapper, "default");
     await button(wrapper, "复制命令").trigger("click");
     expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
-      `${current.serverPath} -m /Models/A.gguf --host 127.0.0.1 --port 9101 --api-key secret-for-A`,
+      `${current.serverPath} -m /Models/A.gguf --host 127.0.0.1 --port 9101 --alias 'Local Qwen A,qwen4-a' --api-key secret-for-A`,
     );
     await selectProfile(wrapper, secondId);
     await wrapper.get('input[aria-label="选择 b12644"]').setValue(true);
     await button(wrapper, "复制命令").trigger("click");
-    const commandB = `${old.serverPath} -m /Models/B.gguf --host 127.0.0.1 --port 9102 --api-key secret-for-B`;
+    const commandB = `${old.serverPath} -m /Models/B.gguf --host 127.0.0.1 --port 9102 --alias qwen4-b --api-key secret-for-B`;
     expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(commandB);
     const profiles = window.localStorage.getItem(profilesStorage);
     expect(profiles).toContain("本地聊天");
@@ -524,6 +527,7 @@ describe("llama.cpp", () => {
     await flushPromises();
     expect(fieldValue(reopened, "#llama-profile")).toBe(secondId);
     expect(fieldValue(reopened, "#llama-api-key")).toBe("secret-for-B");
+    expect(fieldValue(reopened, "#llama-alias")).toBe("qwen4-b");
     expect(reopened.get("pre").text()).not.toContain("secret-for-B");
     await button(reopened, "复制命令").trigger("click");
     expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(commandB);

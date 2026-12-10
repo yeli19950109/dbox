@@ -67,6 +67,8 @@ function command(key: string) {
     props.version.serverPath, "-m", config.value.model,
     "--host", config.value.host.trim(), "--port", config.value.port,
   ];
+  const alias = config.value.alias.trim();
+  if (alias) args.push("--alias", alias);
   if (key) args.push("--api-key", key);
   for (const { key, flag } of numericOptions) {
     if (config.value[key]) args.push(flag, config.value[key]);
@@ -114,6 +116,9 @@ async function chooseModel(field: ModelField) {
     <legend class="sr-only">{{ profile.name }} 的启动参数</legend>
     <LlamaModelField label="GGUF 模型" :path="config.model" placeholder="尚未选择模型文件"
       :choosing="choosing === 'model'" :disabled="!!choosing" :error="modelError('model')" @choose="chooseModel('model')" />
+    <label>模型别名（可选）
+      <input id="llama-alias" v-model.trim="config.alias" type="text" spellcheck="false" placeholder="例如 qwen4-local" />
+    </label>
     <div class="field-grid">
       <label>监听地址<input v-model="config.host" type="text" spellcheck="false" /></label>
       <label>端口<input v-model.trim="config.port" inputmode="numeric" type="text" /></label>
