@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import type { LlamaInstalledVersion } from "../bindings";
 import { errorMessage, getTransport, unwrapCommand } from "../api/transport";
 import { useLlamaApiKey } from "../stores/llamaApiKey";
 import type { LlamaLaunchProfile } from "../stores/llamaProfiles";
+import { integerInRange, shellCommand } from "../utils/launchCommand";
+import LaunchCommandPreview from "./LaunchCommandPreview.vue";
 import LlamaModelField from "./LlamaModelField.vue";
 
 type ModelField = "model" | "mtpModel" | "dflashModel" | "visionProjector";
@@ -17,7 +19,6 @@ const {
 const reveal = ref(false);
 const choosing = ref<ModelField | null>(null);
 const pickerError = ref<{ field: ModelField; message: string } | null>(null);
-const copyStatus = ref("");
 let disposed = false;
 onBeforeUnmount(() => { disposed = true; });
 
@@ -42,10 +43,6 @@ const speculativeModes = [
 const speculative = computed(() => speculativeModes.find(option => option.mode === config.value.speculativeMode));
 const requiresFlashAttention = computed(() => quantizedCacheTypes.includes(config.value.cacheTypeV));
 
-function integerInRange(value: string, min: number, max: number) {
-  return /^\d+$/.test(value) && Number(value) >= min && Number(value) <= max;
-}
-
 const validation = computed(() => {
   if (!config.value.host.trim()) return "请输入监听地址。";
   if (!integerInRange(config.value.port, 1, 65535)) return "端口必须是 1 到 65535 之间的整数。";
@@ -63,11 +60,6 @@ const validation = computed(() => {
   }
   return "";
 });
-
-function shellWord(value: string) {
-  if (/^[a-zA-Z0-9_./:-]+$/.test(value)) return value;
-  return "'" + value.replaceAll("'", "'\\''") + "'";
-}
 
 function command(key: string) {
   if (!props.version || !config.value.model || validation.value || !keyReady.value) return "";
@@ -90,12 +82,13 @@ function command(key: string) {
     if (config.value[draft.tokens]) args.push("--spec-draft-n-max", config.value[draft.tokens]);
   }
   if (config.value.visionProjector) args.push("--mmproj", config.value.visionProjector);
-  return args.map(shellWord).join(" ");
+  return shellCommand(args);
 }
 
 const fullCommand = computed(() => command(apiKey.value));
-const preview = computed(() => command(apiKey.value && !reveal.value ? "••••••••" : apiKey.value));
-watch(fullCommand, () => { copyStatus.value = ""; });
+const masked = computed(() => !!apiKey.value && !reveal.value);
+const preview = computed(() => command(masked.value ? "••••••••" : apiKey.value));
+const hint = computed(() => !props.version ? "请选择一个已安装版本。" : !config.value.model ? "请选择模型文件以生成命令。" : "");
 
 function modelError(field: ModelField) {
   return pickerError.value?.field === field ? pickerError.value.message : undefined;
@@ -112,19 +105,6 @@ async function chooseModel(field: ModelField) {
     pickerError.value = { field, message: errorMessage(reason, "无法打开模型文件选择窗口。") };
   } finally {
     choosing.value = null;
-  }
-}
-
-async function copyCommand() {
-  const text = fullCommand.value;
-  if (!text) return;
-  try {
-    await navigator.clipboard.writeText(text);
-    if (text === fullCommand.value) copyStatus.value = "已复制，可在终端粘贴执行。";
-  } catch {
-    copyStatus.value = apiKey.value && !reveal.value
-      ? "无法写入剪贴板。请显示密钥，再选中并复制运行命令。"
-      : "无法写入剪贴板。请选中并复制运行命令。";
   }
 }
 </script>
@@ -204,27 +184,13 @@ async function copyCommand() {
           @choose="chooseModel('visionProjector')" @clear="config.visionProjector = ''" />
       </section>
     </details>
-    <section class="command-output" aria-labelledby="command-title">
-      <header class="extension-heading">
-        <h3 id="command-title">运行命令 <code v-if="version" class="selected-version">{{ version.tag }}</code></h3>
-        <button class="button primary compact" :disabled="!fullCommand" @click="copyCommand">复制命令</button>
-      </header>
-      <p v-if="validation" class="inline-warning" role="alert">{{ validation }}</p>
-      <template v-if="preview">
-        <pre tabindex="0" aria-label="运行命令预览">{{ preview }}</pre>
-        <p class="muted">在终端粘贴并执行。{{ apiKey && !reveal ? "复制的命令包含完整密钥。" : "" }}</p>
-      </template>
-      <p v-else-if="!version || !config.model" class="muted">
-        {{ !version ? "请选择一个已安装版本。" : "请选择模型文件以生成命令。" }}
-      </p>
-      <p v-if="copyStatus" role="status">{{ copyStatus }}</p>
-    </section>
+    <LaunchCommandPreview :command="fullCommand" :preview="preview" :error="validation" :masked="masked"
+      :version="version?.tag" :hint="hint" />
   </fieldset>
 </template>
 
 <style scoped>
 .command-panel { min-width: 0; gap: 16px; }
-.selected-version { color: var(--accent); }
 .key-field { display: flex; align-items: center; gap: 12px; margin-top: -9px; }
 .key-field button { flex-shrink: 0; }
 .key-field input { flex: 1; }
@@ -236,8 +202,4 @@ async function copyCommand() {
 .advanced-field button { padding: 0; }
 .option-group { display: grid; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .option-group h3 { margin: 0; }
-.command-output { border-top: 1px solid var(--line); padding-top: 16px; }
-.command-output h3 { margin: 0; }
-.command-output .muted { font-size: 13px; }
-.command-output pre { user-select: text; line-height: 1.65; }
 </style>

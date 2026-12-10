@@ -5,6 +5,7 @@ import { errorMessage } from "../api/transport";
 import { useRunsStore } from "../stores/runs";
 import { useSnapshotStore } from "../stores/snapshot";
 import { updateableComponents } from "../utils/presentation";
+import SplashLaunchCommand from "./SplashLaunchCommand.vue";
 
 const providerId = "splash-m1";
 const store = useSnapshotStore();
@@ -66,34 +67,42 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="extension-panel" aria-labelledby="splash-m1-title">
-    <header class="extension-heading">
-      <h2 id="splash-m1-title">splash-m1</h2>
-      <div class="extension-actions">
-        <button class="button secondary compact" :disabled="!provider?.enabled || busy" @click="check">
-          {{ checking ? "检查中…" : "检查更新" }}
-        </button>
-        <button v-if="available" class="button primary compact" :disabled="busy" @click="preview">预览更新</button>
-      </div>
-    </header>
-    <p v-if="issue" class="inline-error" role="alert">{{ issue }}</p>
-    <template v-if="installation">
-      <dl class="splash-versions">
-        <div><dt>已安装</dt><dd>{{ component?.installedVersion ?? installation.installedVersion ?? "未知" }}</dd></div>
-        <div><dt>最新发布</dt><dd>{{ component?.latestVersion ?? "尚未检查" }}</dd></div>
-      </dl>
-      <code v-if="installation.installPath" class="muted">{{ installation.installPath }}</code>
-      <p v-if="component?.status.status === 'up_to_date'" class="muted" role="status">已是最新。</p>
-    </template>
-    <p v-else-if="checking || store.loading" class="muted" role="status">正在读取本地版本…</p>
-    <p v-else-if="!provider" class="muted">当前后端未提供 Splash M1 管理。</p>
-    <p v-else-if="!provider.enabled" class="muted">Splash M1 来源已在设置中停用。</p>
-    <p v-else-if="!issue" class="muted">尚未检测到由 install-m1.sh 安装的 splash-m1。</p>
-  </section>
+  <div class="splash-layout">
+    <section class="extension-panel splash-status" aria-labelledby="splash-m1-title">
+      <header class="extension-heading">
+        <h2 id="splash-m1-title">splash-m1</h2>
+        <div class="extension-actions">
+          <button class="button secondary compact" :disabled="!provider?.enabled || busy" @click="check">
+            {{ checking ? "检查中…" : "检查更新" }}
+          </button>
+          <button v-if="available" class="button primary compact" :disabled="busy" @click="preview">预览更新</button>
+        </div>
+      </header>
+      <p v-if="issue" class="inline-error" role="alert">{{ issue }}</p>
+      <template v-if="installation">
+        <dl class="splash-versions">
+          <div><dt>已安装</dt><dd>{{ component?.installedVersion ?? installation.installedVersion ?? "未知" }}</dd></div>
+          <div><dt>最新发布</dt><dd>{{ component?.latestVersion ?? "尚未检查" }}</dd></div>
+        </dl>
+        <code v-if="installation.installPath" class="muted">{{ installation.installPath }}</code>
+        <p v-if="component?.status.status === 'up_to_date'" class="muted" role="status">已是最新。</p>
+      </template>
+      <p v-else-if="checking || store.loading" class="muted" role="status">正在读取本地版本…</p>
+      <p v-else-if="!provider" class="muted">当前后端未提供 Splash M1 管理。</p>
+      <p v-else-if="!provider.enabled" class="muted">Splash M1 来源已在设置中停用。</p>
+      <p v-else-if="!issue" class="muted">尚未检测到由 install-m1.sh 安装的 splash-m1。</p>
+    </section>
+    <SplashLaunchCommand :executable="installation?.installPath" :version="installation?.installedVersion" />
+  </div>
 </template>
 
 <style scoped>
+.splash-layout { display: grid; grid-template-columns: minmax(285px, 0.8fr) minmax(0, 1.2fr); gap: 18px; }
+.splash-status { min-width: 0; }
 .splash-versions { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; }
 .splash-versions dt { color: var(--muted); font-size: 13px; }
 .splash-versions dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  .splash-layout { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

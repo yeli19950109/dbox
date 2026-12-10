@@ -61,6 +61,11 @@ preview and confirmation flow downloads and verifies the arm64 CLI archive, then
 switches the existing launcher's `current` link. Updates require macOS 26.4 or
 later and preserve previous releases and model caches. The source manages the CLI.
 
+The **splash-m1** tab also saves launch settings for a Hub model or local
+GGUF/MLX model. It previews and copies the corresponding `splash-m1 serve`
+command, including optional DFlash2, vision, context, and cache settings. The
+optional API key is masked in the preview and kept only while the tab is open.
+
 ## 引擎管理
 
 Open **引擎管理 → llama.cpp → 下载版本** to browse releases or download a specific build
@@ -93,6 +98,12 @@ and `tg128` (decoding from an empty context) three times each with Flash
 Attention enabled and a micro-batch size of 512. You can change the token
 counts, Flash Attention and micro-batch size before running. The results show
 mean throughput and standard deviation in tokens per second.
+
+The **OpenAI 兼容接口测试** card sends a streaming chat request to an already-running
+`llama-server` or `splash-m1` on `127.0.0.1`. Leave the model ID blank to select
+the first entry from `/v1/models`. It reports client-observed time to first
+output and total time, along with the engine's token counts and prefill/decode
+rates when returned. API keys entered here stay in the current session.
 
 In browser development mode, the key is stored in the browser origin's
 IndexedDB using Web Crypto. The desktop app uses its own Keychain entry.

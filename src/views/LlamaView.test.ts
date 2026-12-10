@@ -77,6 +77,32 @@ beforeEach(() => {
 });
 
 describe("llama.cpp", () => {
+  it("tests the selected server independently through its OpenAI-compatible API", async () => {
+    const { wrapper, commands } = await render({
+      engineApiTest: vi.fn(() => ok({
+        model: "qwen4", firstTokenMs: 320, elapsedMs: 1100, promptTokens: 30, completionTokens: 128,
+        cachedTokens: 0, prefillTokensPerSecond: 401.25, decodeTokensPerSecond: 105.5,
+        draftTokens: 144, acceptedDraftTokens: 95, finishReason: "length", responsePreview: "测试结果",
+      })),
+    });
+    await button(wrapper, "性能测试").trigger("click");
+    await flushPromises();
+    const panel = wrapper.get('section[aria-labelledby="engine-api-test-title"]');
+    await panel.get('input[type="password"]').setValue("server-key");
+    await panel.get("select").setValue("splash-m1");
+    await panel.get("textarea").setValue("用三点解释天空为什么是蓝色的。");
+    await panel.get("form").trigger("submit");
+    await flushPromises();
+    expect(commands.engineApiTest).toHaveBeenCalledWith({
+      port: 8000, apiKey: null, model: null, maxTokens: 128, prompt: "用三点解释天空为什么是蓝色的。",
+    });
+    expect(panel.text()).toContain("320 ms");
+    expect(panel.text()).toContain("105.50 token/s");
+    expect(panel.text()).toContain("草稿采纳 95/144 token");
+    expect(panel.get("pre").text()).toBe("测试结果");
+    wrapper.unmount();
+  });
+
   it("checks Splash M1 and opens its update confirmation from the engine tab", async () => {
     const providerId = "splash-m1";
     const splash = tool(0, providerId);
@@ -106,6 +132,67 @@ describe("llama.cpp", () => {
       toolId: splash.id, componentId: "core", strategyId: "provider-default", targetVersion: "1.8.0-m1",
     }] });
     expect(router.currentRoute.value.name).toBe("confirm");
+    wrapper.unmount();
+  });
+
+  it("saves and copies the Splash M1 launch settings without storing its API key", async () => {
+    const providerId = "splash-m1";
+    const splash = tool(1, providerId);
+    const binary = { ...installation(1, providerId), installPath: "/Apps with spaces/splash-m1", installedVersion: "1.8.0-m1" };
+    const snapshot = snapshotWithTools(0);
+    snapshot.tools = [splash];
+    snapshot.installations = [binary];
+    snapshot.providers.push({ providerId, enabled: true, status: null, errors: [], refreshedAt: "2026-12-10T04:00:00Z" });
+    const { wrapper, commands } = await render({
+      snapshot: vi.fn(() => ok(snapshot)),
+      llamaChooseModel: vi.fn()
+        .mockImplementationOnce(() => ok("/Models/Qwen's Q4.gguf"))
+        .mockImplementationOnce(() => ok("/Models/mmproj Q4.gguf")),
+    });
+    await button(wrapper, "splash-m1").trigger("click");
+    await flushPromises();
+    const panel = wrapper.get('[aria-labelledby="splash-launch-title"]');
+    expect(panel.get("button.primary").attributes("disabled")).toBeDefined();
+    await panel.get("#splash-model").setValue("team/Qwen4:Q4_K_M");
+    await button(wrapper, "选择 GGUF").trigger("click");
+    await flushPromises();
+    await panel.get("#splash-draft").setValue("/Models/DFlash2 draft");
+    await panel.get(".model-picker .button").trigger("click");
+    await flushPromises();
+    await panel.get("#splash-port").setValue("8010");
+    await panel.get("#splash-context").setValue("32K");
+    await panel.get("#splash-memory").setValue("28G");
+    await panel.get("#splash-kv").setValue("nvfp4");
+    await panel.get("#splash-cache-disk").setValue("0");
+    await panel.get("#splash-idle-release").setValue("2m");
+    await panel.get("#splash-reasoning").setValue("none");
+    const [offline, textOnly] = panel.findAll('input[type="checkbox"]');
+    await offline!.setValue(true);
+    await panel.get("#splash-api-key").setValue("splash-secret");
+    expect(commands.llamaChooseModel).toHaveBeenCalledTimes(2);
+    expect(panel.get("pre").text()).toContain("••••••••");
+    expect(panel.get("pre").text()).not.toContain("splash-secret");
+    await panel.get("button.primary").trigger("click");
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
+      "'/Apps with spaces/splash-m1' serve --model team/Qwen4:Q4_K_M --host 127.0.0.1 --port 8010 " +
+      "--model-dir '/Models/Qwen'\\''s Q4.gguf' --draft-model '/Models/DFlash2 draft' --mmproj '/Models/mmproj Q4.gguf' " +
+      "--api-key splash-secret --max-context 32K --max-memory 28G --kv-format nvfp4 --max-cache-disk 0 --idle-release 2m --reasoning-effort none --offline",
+    );
+    expect(localStorage.getItem("dbox.splash-m1.launch")).not.toContain("splash-secret");
+
+    await textOnly!.setValue(true);
+    expect(panel.get("pre").text()).toContain("--language-only");
+    expect(panel.get("pre").text()).not.toContain("--mmproj");
+    await button(wrapper, "性能测试").trigger("click");
+    await flushPromises();
+    const apiPanel = wrapper.get('[aria-labelledby="engine-api-test-title"]');
+    await apiPanel.get("select").setValue("splash-m1");
+    expect(apiPanel.get('input[type="number"]').attributes("placeholder")).toBe("8010");
+    await button(wrapper, "splash-m1").trigger("click");
+    await flushPromises();
+    const reopened = wrapper.get('[aria-labelledby="splash-launch-title"]');
+    expect(reopened.get("pre").text()).toContain("--max-context 32K");
+    expect(reopened.get("pre").text()).not.toContain("--api-key");
     wrapper.unmount();
   });
 

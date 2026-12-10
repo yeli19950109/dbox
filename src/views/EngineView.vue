@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import EngineApiTest from "../components/EngineApiTest.vue";
 import LlamaBenchmark from "../components/LlamaBenchmark.vue";
 import SplashM1Panel from "../components/SplashM1Panel.vue";
 import { useLlamaProfiles } from "../stores/llamaProfiles";
+import { useSplashLaunch } from "../stores/splashLaunch";
 import LlamaView from "./LlamaView.vue";
 
 const tabs = [
@@ -14,6 +16,7 @@ const tabs = [
 const route = useRoute();
 const router = useRouter();
 const profiles = useLlamaProfiles();
+const splash = useSplashLaunch();
 const active = computed(() => tabs.find(tab => tab.id === route.query.tab)?.id ?? "llama");
 
 function openTab(id: typeof tabs[number]["id"]) {
@@ -31,6 +34,7 @@ function openTab(id: typeof tabs[number]["id"]) {
     <LlamaView v-show="active === 'llama'" />
     <SplashM1Panel v-if="active === 'splash-m1'" />
     <LlamaBenchmark v-show="active === 'benchmark'" :model-path="profiles.activeProfile.config.model" />
+    <EngineApiTest v-show="active === 'benchmark'" :llama-port="profiles.activeProfile.config.port" :splash-port="splash.config.port" />
   </div>
 </template>
 

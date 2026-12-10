@@ -1,4 +1,5 @@
 mod commands;
+mod engine_api_test;
 mod extension_commands;
 pub use extension_commands::*;
 mod llama_commands;
@@ -63,6 +64,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             llama_install,
             llama_remove,
             llama_benchmark,
+            engine_api_test::engine_api_test,
             llama_choose_model,
             llama_read_api_key,
             llama_save_api_key

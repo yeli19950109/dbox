@@ -58,7 +58,7 @@ function run() {
 <template>
   <section class="extension-panel benchmark-panel" aria-labelledby="llama-benchmark-title">
     <header class="extension-heading">
-      <h2 id="llama-benchmark-title">性能测试</h2>
+      <h2 id="llama-benchmark-title">llama-bench</h2>
       <code v-if="store.selected" class="muted">{{ store.selected.tag }}</code>
     </header>
     <p v-if="unavailable" class="muted">{{ unavailable }}</p>

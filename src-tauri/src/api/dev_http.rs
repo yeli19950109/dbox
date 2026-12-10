@@ -14,6 +14,7 @@ use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 
 use super::dto::*;
+use super::engine_api_test::{self, EngineApiTestRequest, EngineApiTestResult};
 use super::events::{ApiEvent, ApiEventEmitter};
 use super::llama_commands::{self, llama_error, LlamaReleaseRequest, LlamaVersionRequest};
 use super::service::ApiService;
@@ -176,6 +177,10 @@ pub fn dev_http_router(service: Arc<ApiService>, event_bus: DevHttpEventBus) -> 
             post(llama_benchmark),
         )
         .route(
+            "/__dbox_http/commands/engine_api_test",
+            post(engine_api_test),
+        )
+        .route(
             "/__dbox_http/commands/llama_choose_model",
             post(llama_choose_model),
         )
@@ -273,6 +278,12 @@ async fn llama_benchmark(
             .map_err(llama_error)
             .into(),
     )
+}
+
+async fn engine_api_test(
+    Json(request): Json<EngineApiTestRequest>,
+) -> Json<CommandResponse<EngineApiTestResult>> {
+    Json(engine_api_test::engine_api_test(request).await.into())
 }
 
 async fn llama_choose_model(
@@ -740,6 +751,110 @@ mod tests {
             .await
             .unwrap();
         serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn engine_api_test_reads_local_streaming_chat_from_both_engines() {
+        let mock = Router::new()
+            .route(
+                "/v1/models",
+                get(|| async { Json(json!({ "data": [{ "id": "splash-m1" }] })) }),
+            )
+            .route("/v1/chat/completions", post_mock_chat());
+        let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+        let fixture = Fixture::new();
+
+        for model in [Some("llama-server"), None] {
+            let response = post(&fixture.router, "/__dbox_http/commands/engine_api_test", json!({
+                "port": port, "model": model, "apiKey": "fixture-only", "prompt": "你好", "maxTokens": 128,
+            })).await;
+            let result = response_json(response).await;
+            assert_eq!(result["status"], "ok", "{result}");
+            let data = &result["data"];
+            assert_eq!(data["model"], model.unwrap_or("splash-m1"));
+            assert_eq!(data["responsePreview"], "你好");
+            assert_eq!(data["promptTokens"], 12);
+            assert_eq!(data["completionTokens"], 2);
+            assert_eq!(data["decodeTokensPerSecond"], 59.5);
+            assert_eq!(data["prefillTokensPerSecond"], 812.25);
+            assert_eq!(data["finishReason"], "stop");
+            assert!(data["elapsedMs"].as_u64() >= data["firstTokenMs"].as_u64());
+            if model.is_none() {
+                assert_eq!(data["acceptedDraftTokens"], 4);
+            }
+        }
+        let unauthorized = post(&fixture.router, "/__dbox_http/commands/engine_api_test", json!({
+            "port": port, "model": "llama-server", "apiKey": null, "prompt": "你好", "maxTokens": 128,
+        })).await;
+        let error = response_json(unauthorized).await;
+        assert_eq!(error["status"], "error");
+        assert!(error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("HTTP 401"));
+        task.abort();
+    }
+
+    fn post_mock_chat() -> axum::routing::MethodRouter {
+        use axum::http::{header, HeaderMap, StatusCode};
+        use axum::response::IntoResponse;
+
+        axum::routing::post(
+            |headers: HeaderMap, Json(request): Json<Value>| async move {
+                if headers
+                    .get(header::AUTHORIZATION)
+                    .and_then(|value| value.to_str().ok())
+                    != Some("Bearer fixture-only")
+                {
+                    return StatusCode::UNAUTHORIZED.into_response();
+                }
+                assert_eq!(headers[header::ACCEPT], "text/event-stream");
+                assert_eq!(request["stream"], true);
+                assert_eq!(request["stream_options"]["include_usage"], true);
+                assert_eq!(
+                    request["messages"][0],
+                    json!({ "role": "user", "content": "你好" })
+                );
+                assert_eq!(request["max_tokens"], 128);
+
+                let text = ": keepalive\r\n\r\ndata: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\r\n\r\n\
+                        data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\r\n\r\n";
+                let timings = json!({"prompt_n":12,"predicted_n":2,"cache_n":0,
+                                 "prompt_per_second":812.25,"predicted_per_second":59.5,
+                                 "draft_n":5,"draft_n_accepted":4});
+                let usage = json!({"prompt_tokens": 12, "completion_tokens": 2});
+                let finish = if request["model"] == "splash-m1" {
+                    format!(
+                        "data: {}\n\ndata: {}\n\n",
+                        json!({"choices":[{"finish_reason":"stop"}],"timings":timings}),
+                        json!({"choices":[],"usage":usage})
+                    )
+                } else {
+                    assert_eq!(request["model"], "llama-server");
+                    format!(
+                        "data: {}\n\n",
+                        json!({"choices":[{"finish_reason":"stop"}],"usage":usage,"timings":timings})
+                    )
+                };
+                let split = text.find('你').unwrap() + 1;
+                let parts = [
+                    text.as_bytes()[..split].to_vec(),
+                    text.as_bytes()[split..].to_vec(),
+                    finish.into_bytes(),
+                    b"data: [DONE]\n\n".to_vec(),
+                ];
+                let stream = tokio_stream::iter(parts.into_iter().map(Ok::<_, Infallible>));
+                (
+                    [(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")],
+                    Body::from_stream(stream),
+                )
+                    .into_response()
+            },
+        )
     }
 
     #[cfg(unix)]

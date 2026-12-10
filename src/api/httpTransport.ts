@@ -1,4 +1,5 @@
 import type {
+  EngineApiTestResult,
   AgentTarget,
   CodexUsageReport,
   Diagnostic,
@@ -286,6 +287,8 @@ const httpCommands = {
     command<null>("llama_remove", request),
   llamaBenchmark: (request: Parameters<typeof generatedCommands.llamaBenchmark>[0]) =>
     command<LlamaBenchmarkResult>("llama_benchmark", request),
+  engineApiTest: (request: Parameters<typeof generatedCommands.engineApiTest>[0]) =>
+    command<EngineApiTestResult>("engine_api_test", request),
   llamaChooseModel: () => command<string | null>("llama_choose_model"),
   llamaReadApiKey: async (profileId: string | null) => {
     const { readBrowserLlamaApiKey } = await import("./browserLlamaApiKey");

@@ -42,6 +42,7 @@ export const commands = {
 	llamaInstall: (request: LlamaVersionRequest) => typedError<LlamaInstalledVersion, ApiErrorDto>(__TAURI_INVOKE("llama_install", { request })),
 	llamaRemove: (request: LlamaVersionRequest) => typedError<null, ApiErrorDto>(__TAURI_INVOKE("llama_remove", { request })),
 	llamaBenchmark: (request: LlamaBenchmarkRequest) => typedError<LlamaBenchmarkResult, ApiErrorDto>(__TAURI_INVOKE("llama_benchmark", { request })),
+	engineApiTest: (request: EngineApiTestRequest) => typedError<EngineApiTestResult, ApiErrorDto>(__TAURI_INVOKE("engine_api_test", { request })),
 	llamaChooseModel: () => typedError<string | null, ApiErrorDto>(__TAURI_INVOKE("llama_choose_model")),
 	llamaReadApiKey: (profileId: string | null) => typedError<string | null, ApiErrorDto>(__TAURI_INVOKE("llama_read_api_key", { profileId })),
 	llamaSaveApiKey: (value: string, profileId: string | null) => typedError<null, ApiErrorDto>(__TAURI_INVOKE("llama_save_api_key", { value, profileId })),
@@ -238,6 +239,29 @@ export type Diagnostic = {
 export type DiscoverRequest = {
 	requestId: string,
 	source: SkillSource,
+};
+
+export type EngineApiTestRequest = {
+	port: number,
+	apiKey: string | null,
+	model: string | null,
+	prompt: string,
+	maxTokens: number,
+};
+
+export type EngineApiTestResult = {
+	model: string,
+	firstTokenMs: number,
+	elapsedMs: number,
+	promptTokens: number | null,
+	completionTokens: number | null,
+	cachedTokens: number | null,
+	prefillTokensPerSecond: number | null,
+	decodeTokensPerSecond: number | null,
+	draftTokens: number | null,
+	acceptedDraftTokens: number | null,
+	finishReason: string | null,
+	responsePreview: string,
 };
 
 export type EnvironmentValueDto = {
