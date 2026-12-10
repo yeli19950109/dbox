@@ -34,7 +34,7 @@ function openTab(id: typeof tabs[number]["id"]) {
     <LlamaView v-show="active === 'llama'" />
     <SplashM1Panel v-if="active === 'splash-m1'" />
     <LlamaBenchmark v-show="active === 'benchmark'" :model-path="profiles.activeProfile.config.model" />
-    <EngineApiTest v-show="active === 'benchmark'" :llama-port="profiles.activeProfile.config.port" :splash-port="splash.config.port" />
+    <EngineApiTest v-show="active === 'benchmark'" :llama-port="profiles.activeProfile.config.port" :splash-port="splash.activeProfile.config.port" />
   </div>
 </template>
 

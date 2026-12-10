@@ -649,7 +649,7 @@ dependencies = [
 
 [[package]]
 name = "dbox"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "async-trait",
  "atomic-write-file",
@@ -661,6 +661,7 @@ dependencies = [
  "chrono",
  "dirs",
  "fix-path-env",
+ "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "plist",

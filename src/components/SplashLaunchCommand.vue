@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
 import { errorMessage, getTransport, unwrapCommand } from "../api/transport";
-import { useSplashLaunch } from "../stores/splashLaunch";
+import type { SplashLaunchProfile } from "../stores/splashLaunch";
 import { integerInRange, shellCommand } from "../utils/launchCommand";
 import LaunchCommandPreview from "./LaunchCommandPreview.vue";
 import LlamaModelField from "./LlamaModelField.vue";
 
-const props = defineProps<{ executable?: string | null; version?: string | null }>();
-const splash = useSplashLaunch();
-const config = computed(() => splash.config);
+const props = defineProps<{ profile: SplashLaunchProfile; disabled: boolean; executable?: string | null; version?: string | null }>();
+const config = computed(() => props.profile.config);
 const apiKey = ref("");
 const reveal = ref(false);
 const choosing = ref<"localModel" | "projector" | null>(null);
@@ -20,10 +19,10 @@ const reasoningOptions = ["none", "minimal", "low", "medium", "high", "xhigh", "
 const sizePattern = /^(?:auto|[0-9]+|[0-9]+(?:\.[0-9]+)?[kmg](?:i?b)?)$/i;
 const idlePattern = /^(?:off|(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)[smh]?)$/i;
 const modelPattern = /^[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?\/[a-z0-9_](?:[a-z0-9_.-]{0,94}[a-z0-9_])?(?::[a-z0-9][a-z0-9_.-]{0,63})?$/i;
-const showProjector = computed(() => !!splash.config.localModel && !splash.config.languageOnly);
+const showProjector = computed(() => !!config.value.localModel && !config.value.languageOnly);
 
 const validation = computed(() => {
-  const { config } = splash;
+  const { config } = props.profile;
   const repo = config.model.split(":", 1)[0] ?? "";
   if (config.model && (!modelPattern.test(config.model) || config.model.includes("..") ||
       repo.includes("--") || repo.endsWith(".git"))) return "模型 ID 应为组织/仓库，可附加 :量化版本。";
@@ -47,7 +46,7 @@ function validContext(value: string) {
 }
 
 function command(key: string) {
-  const { config } = splash;
+  const { config } = props.profile;
   if (!props.executable || !config.model || validation.value) return "";
   const args = [props.executable, "serve", "--model", config.model, "--host", config.host, "--port", config.port];
   const values = [
@@ -65,15 +64,15 @@ function command(key: string) {
 const masked = computed(() => !!apiKey.value && !reveal.value);
 const fullCommand = computed(() => command(apiKey.value));
 const preview = computed(() => command(masked.value ? "••••••••" : apiKey.value));
-const hint = computed(() => !props.executable ? "检测到 splash-m1 后可复制命令。" : !splash.config.model ? "请输入模型 ID 以生成命令。" : "");
+const hint = computed(() => !props.executable ? "检测到 splash-m1 后可复制命令。" : !config.value.model ? "请输入模型 ID 以生成命令。" : "");
 
 async function chooseGguf(field: "localModel" | "projector") {
-  if (choosing.value) return;
+  if (choosing.value || props.disabled) return;
   choosing.value = field;
   pickerError.value = "";
   try {
     const path = await unwrapCommand(getTransport().commands.llamaChooseModel());
-    if (path && !disposed) splash.config[field] = path;
+    if (path && !disposed && !props.disabled) config.value[field] = path;
   } catch (reason) {
     pickerError.value = errorMessage(reason, "无法打开 GGUF 文件选择窗口。");
   } finally {
@@ -83,8 +82,8 @@ async function chooseGguf(field: "localModel" | "projector") {
 </script>
 
 <template>
-  <section class="extension-panel splash-launch" aria-labelledby="splash-launch-title">
-    <h2 id="splash-launch-title">启动配置</h2>
+  <fieldset class="extension-fieldset splash-launch" :disabled="disabled">
+    <legend class="sr-only">{{ profile.name }} 的启动参数</legend>
     <label>模型 ID
       <input id="splash-model" v-model.trim="config.model" type="text" spellcheck="false" placeholder="组织/仓库[:量化版本]" />
     </label>
@@ -141,12 +140,11 @@ async function chooseGguf(field: "localModel" | "projector") {
     </details>
     <LaunchCommandPreview :command="fullCommand" :preview="preview" :error="validation" :masked="masked"
       :hint="hint" :version="version ?? undefined" />
-  </section>
+  </fieldset>
 </template>
 
 <style scoped>
 .splash-launch { min-width: 0; gap: 14px; }
-.splash-launch h2 { margin: 0; }
 .splash-file { display: flex; align-items: flex-end; gap: 8px; }
 .splash-file label { flex: 1; min-width: 0; }
 .splash-file button { flex-shrink: 0; }

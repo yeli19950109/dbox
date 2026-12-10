@@ -5,7 +5,7 @@ import { errorMessage } from "../api/transport";
 import { useRunsStore } from "../stores/runs";
 import { useSnapshotStore } from "../stores/snapshot";
 import { updateableComponents } from "../utils/presentation";
-import SplashLaunchCommand from "./SplashLaunchCommand.vue";
+import SplashLaunchProfiles from "./SplashLaunchProfiles.vue";
 
 const providerId = "splash-m1";
 const store = useSnapshotStore();
@@ -92,7 +92,7 @@ onMounted(async () => {
       <p v-else-if="!provider.enabled" class="muted">Splash M1 来源已在设置中停用。</p>
       <p v-else-if="!issue" class="muted">尚未检测到由 install-m1.sh 安装的 splash-m1。</p>
     </section>
-    <SplashLaunchCommand :executable="installation?.installPath" :version="installation?.installedVersion" />
+    <SplashLaunchProfiles :executable="installation?.installPath" :version="installation?.installedVersion" />
   </div>
 </template>
 

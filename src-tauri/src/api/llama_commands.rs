@@ -104,14 +104,52 @@ pub(super) fn lock_model_picker() -> Result<tokio::sync::MutexGuard<'static, ()>
 }
 
 #[cfg(target_os = "macos")]
+pub(super) fn validate_selected_model(path: String) -> Result<String, ApiErrorDto> {
+    if llama::is_gguf_model(std::path::Path::new(&path)) {
+        Ok(path)
+    } else {
+        Err(ApiErrorDto::new(
+            ApiErrorCode::InvalidRequest,
+            "请选择存在的 GGUF 文件。",
+            false,
+        ))
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn open_model_sheet(
     owner: tauri::Window,
     send: tokio::sync::oneshot::Sender<Result<Option<String>, ApiErrorDto>>,
 ) {
     use block2::RcBlock;
-    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel, NSWindow};
-    use objc2_foundation::{MainThreadMarker, NSArray, NSString};
+    use objc2::runtime::{AnyObject, ProtocolObject};
+    use objc2::{define_class, msg_send, MainThreadOnly};
+    use objc2_app_kit::{
+        NSModalResponseCancel, NSModalResponseOK, NSOpenPanel, NSOpenSavePanelDelegate, NSWindow,
+    };
+    use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSString, NSURL};
     use std::cell::Cell;
+    use std::path::Path;
+
+    define_class!(
+        #[unsafe(super = NSObject)]
+        #[thread_kind = MainThreadOnly]
+        struct DboxGgufPickerDelegate;
+
+        unsafe impl NSObjectProtocol for DboxGgufPickerDelegate {}
+
+        unsafe impl NSOpenSavePanelDelegate for DboxGgufPickerDelegate {
+            #[unsafe(method(panel:shouldEnableURL:))]
+            fn should_enable_url(&self, _: &AnyObject, url: &NSURL) -> bool {
+                url.isFileURL()
+                    && url.path().is_some_and(|path| {
+                        let path = path.to_string();
+                        let path = Path::new(&path);
+                        path.is_dir() || llama::is_gguf_model(path)
+                    })
+            }
+        }
+    );
 
     let mtm = MainThreadMarker::new().expect("Tauri dispatched to the main thread");
     let Ok(raw_window) = owner.ns_window() else {
@@ -122,20 +160,23 @@ fn open_model_sheet(
     let parent = unsafe { &*raw_window.cast::<NSWindow>() };
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setTitle(Some(&NSString::from_str("选择 GGUF 模型")));
-    // Also supported by macOS versions before allowedContentTypes was introduced.
-    #[allow(deprecated)]
-    panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[NSString::from_str(
-        "gguf",
-    )])));
+    // Keep the snapshot path. AppKit's type filter checks the extensionless
+    // blob behind a Hugging Face symlink instead of the name selected here.
+    panel.setResolvesAliases(false);
+    let filter: objc2::rc::Retained<DboxGgufPickerDelegate> =
+        unsafe { msg_send![DboxGgufPickerDelegate::alloc(mtm), init] };
+    // The completion block keeps AppKit's weak delegate alive for the sheet.
+    unsafe { panel.setDelegate(Some(ProtocolObject::from_ref(&*filter))) };
     let selected_panel = panel.clone();
     let send = Cell::new(Some(send));
     let completion = RcBlock::new(move |response| {
+        let _keep_delegate_alive = &filter;
         let result = if response == NSModalResponseOK {
             selected_panel
                 .URL()
                 .and_then(|url| url.path())
-                .map(|path| Some(path.to_string()))
                 .ok_or_else(|| llama_error("无法读取所选模型的路径".into()))
+                .and_then(|path| validate_selected_model(path.to_string()).map(Some))
         } else if response == NSModalResponseCancel {
             Ok(None)
         } else {

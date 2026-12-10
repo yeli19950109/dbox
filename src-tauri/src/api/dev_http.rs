@@ -303,7 +303,7 @@ async fn choose_dev_model() -> Result<Option<String>, ApiErrorDto> {
         app.activateIgnoringOtherApps(true);
         const panel = $.NSOpenPanel.openPanel;
         panel.title = '选择 GGUF 模型';
-        panel.allowedFileTypes = ['gguf'];
+        panel.resolvesAliases = false;
         const accepted = Number(panel.runModal) === Number($.NSModalResponseOK);
         JSON.stringify(accepted ? ObjC.unwrap(panel.URL.path) : null);
     "#;
@@ -319,8 +319,10 @@ async fn choose_dev_model() -> Result<Option<String>, ApiErrorDto> {
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
-    serde_json::from_slice(&output.stdout)
-        .map_err(|error| llama_error(format!("无法读取所选模型的路径：{error}")))
+    let path: Option<String> = serde_json::from_slice(&output.stdout)
+        .map_err(|error| llama_error(format!("无法读取所选模型的路径：{error}")))?;
+    path.map(llama_commands::validate_selected_model)
+        .transpose()
 }
 
 #[cfg(not(target_os = "macos"))]

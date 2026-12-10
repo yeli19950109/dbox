@@ -8,7 +8,7 @@ use specta_typescript::Number;
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
-use super::{executable_in, real_dir, validate_tag};
+use super::{executable_in, is_gguf_model, real_dir, validate_tag};
 
 const BATCH_SIZE: u32 = 2048;
 const REPETITIONS: &str = "3";
@@ -86,13 +86,7 @@ fn benchmark_paths(
         .map_err(|error| error.to_string())?
         .ok_or_else(|| format!("{} 缺少可执行的 llama-bench", request.tag))?;
     let model = PathBuf::from(&request.model_path);
-    if !model.is_absolute()
-        || !model
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"))
-        || !model.is_file()
-    {
+    if !is_gguf_model(&model) {
         return Err("请选择存在的本地 GGUF 模型文件".into());
     }
     Ok((program, model))

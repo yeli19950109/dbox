@@ -61,10 +61,11 @@ preview and confirmation flow downloads and verifies the arm64 CLI archive, then
 switches the existing launcher's `current` link. Updates require macOS 26.4 or
 later and preserve previous releases and model caches. The source manages the CLI.
 
-The **splash-m1** tab also saves launch settings for a Hub model or local
+The **splash-m1** tab saves named launch configurations for a Hub model or local
 GGUF/MLX model. It previews and copies the corresponding `splash-m1 serve`
 command, including optional DFlash2, vision, context, and cache settings. The
-optional API key is masked in the preview and kept only while the tab is open.
+optional API key is masked in the preview and kept only while its configuration
+editor is open. Older Splash launch settings are available in **默认配置**.
 
 ## 引擎管理
 
@@ -76,7 +77,8 @@ directories containing `llama-server` and can remove each build individually.
 Llama.app owns the binaries and libraries directly under `~/.llama-app/`.
 
 Under **启动配置**, choose a saved profile or click **新建配置** to name a new one.
-Each profile remembers its GGUF model and launch parameters. Edits save
+Each profile remembers its GGUF model and launch parameters. The model picker
+keeps a Hugging Face snapshot's GGUF symlink path. Edits save
 automatically. DBox reopens the last selected profile,
 and every profile can be used with any installed build. On upgrade, your
 previous launch settings and saved API key are available in **默认配置**.

@@ -20,6 +20,15 @@ const PAGE_SIZE: u32 = 20;
 const MAX_METADATA: usize = 8 * 1024 * 1024;
 const MAX_ARCHIVE: u64 = 512 * 1024 * 1024;
 
+pub(crate) fn is_gguf_model(path: &Path) -> bool {
+    path.is_absolute()
+        && path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"))
+        && path.is_file()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LlamaInventory {
@@ -428,6 +437,22 @@ pub async fn remove(root: &Path, tag: &str) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn accepts_gguf_snapshot_symlinks_to_extensionless_blobs() {
+        let temp = tempfile::tempdir().unwrap();
+        let blob = temp.path().join("model-sha");
+        fs::write(&blob, b"model").unwrap();
+        let snapshot = temp.path().join("Qwen4.gguf");
+        symlink("model-sha", &snapshot).unwrap();
+        assert!(is_gguf_model(&snapshot));
+        assert!(!is_gguf_model(&blob));
+        let directory = temp.path().join("folder.gguf");
+        fs::create_dir(&directory).unwrap();
+        assert!(!is_gguf_model(&directory));
+        fs::remove_file(blob).unwrap();
+        assert!(!is_gguf_model(&snapshot));
+    }
 
     fn create_server(dir: &Path) {
         fs::create_dir_all(dir).unwrap();

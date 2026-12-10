@@ -178,7 +178,7 @@ describe("llama.cpp", () => {
       "--model-dir '/Models/Qwen'\\''s Q4.gguf' --draft-model '/Models/DFlash2 draft' --mmproj '/Models/mmproj Q4.gguf' " +
       "--api-key splash-secret --max-context 32K --max-memory 28G --kv-format nvfp4 --max-cache-disk 0 --idle-release 2m --reasoning-effort none --offline",
     );
-    expect(localStorage.getItem("dbox.splash-m1.launch")).not.toContain("splash-secret");
+    expect(localStorage.getItem("dbox.splash-m1.profiles")).not.toContain("splash-secret");
 
     await textOnly!.setValue(true);
     expect(panel.get("pre").text()).toContain("--language-only");
@@ -193,6 +193,65 @@ describe("llama.cpp", () => {
     const reopened = wrapper.get('[aria-labelledby="splash-launch-title"]');
     expect(reopened.get("pre").text()).toContain("--max-context 32K");
     expect(reopened.get("pre").text()).not.toContain("--api-key");
+    wrapper.unmount();
+  });
+
+  it("migrates the saved Splash command and keeps each named profile independent", async () => {
+    localStorage.setItem("dbox.splash-m1.launch", JSON.stringify({
+      model: "team/Qwen4:Q4_K_M",
+      localModel: "/Models/Qwen4.gguf",
+      draftModel: "/Models/Inco Draft",
+      port: "8010",
+      offline: true,
+    }));
+    const providerId = "splash-m1";
+    const snapshot = snapshotWithTools(0);
+    snapshot.tools = [tool(1, providerId)];
+    snapshot.installations = [installation(1, providerId)];
+    snapshot.providers.push({ providerId, enabled: true, status: null, errors: [], refreshedAt: "2026-12-10T04:00:00Z" });
+    const { wrapper } = await render({ snapshot: vi.fn(() => ok(snapshot)) });
+    await button(wrapper, "splash-m1").trigger("click");
+    await flushPromises();
+    const panel = wrapper.get('[aria-labelledby="splash-launch-title"]');
+    const click = (label: string) => panel.findAll("button").find(item => item.text() === label)!.trigger("click");
+    expect(fieldValue(wrapper, "#splash-profile")).toBe("default");
+    expect(panel.get("pre").text()).toContain("--draft-model '/Models/Inco Draft'");
+    expect(panel.get("pre").text()).toContain("--offline");
+    await panel.get("#splash-api-key").setValue("first-key");
+
+    await click("新建配置");
+    await panel.get("#splash-profile-name").setValue("第二套 Splash");
+    await panel.get("form").trigger("submit");
+    await flushPromises();
+    const secondId = fieldValue(wrapper, "#splash-profile");
+    expect(secondId).not.toBe("default");
+    expect(fieldValue(wrapper, "#splash-model")).toBe("");
+    expect(fieldValue(wrapper, "#splash-api-key")).toBe("");
+    await panel.get("#splash-model").setValue("team/Qwen2");
+    await panel.get("#splash-port").setValue("8020");
+    await click("重命名");
+    await panel.get("#splash-profile-name").setValue("文本服务");
+    await panel.get("form").trigger("submit");
+    expect(panel.get(`option[value="${secondId}"]`).text()).toBe("文本服务");
+
+    await button(wrapper, "性能测试").trigger("click");
+    await flushPromises();
+    const apiPanel = wrapper.get('[aria-labelledby="engine-api-test-title"]');
+    await apiPanel.get("select").setValue("splash-m1");
+    expect(apiPanel.get('input[type="number"]').attributes("placeholder")).toBe("8020");
+
+    await button(wrapper, "splash-m1").trigger("click");
+    await flushPromises();
+    const reopened = wrapper.get('[aria-labelledby="splash-launch-title"]');
+    expect(fieldValue(wrapper, "#splash-profile")).toBe(secondId);
+    const remove = reopened.findAll("button").find(item => item.text() === "删除配置")!;
+    await remove.trigger("click");
+    await reopened.findAll("button").find(item => item.text() === "确认删除")!.trigger("click");
+    await flushPromises();
+    expect(fieldValue(wrapper, "#splash-profile")).toBe("default");
+    expect(fieldValue(wrapper, "#splash-port")).toBe("8010");
+    expect(fieldValue(wrapper, "#splash-api-key")).toBe("");
+    expect(reopened.get("pre").text()).toContain("--model-dir /Models/Qwen4.gguf");
     wrapper.unmount();
   });
 
